@@ -10,7 +10,7 @@ Con Node.js 22 o superior, abre una terminal en esta carpeta y ejecuta:
 npm start
 ```
 
-Abre [http://localhost:3000](http://localhost:3000) en el ordenador. Para jugar en móviles conectados a la misma Wi-Fi, abre `http://IP_DEL_ORDENADOR:3000` en cada dispositivo. En Windows, `ipconfig` muestra la dirección IPv4 del ordenador. Crea la sala desde esa misma dirección si vas a copiar el enlace de invitación.
+Abre [http://localhost:3000](http://localhost:3000) en el ordenador. El botón **Copiar enlace** usa la IPv4 de la red del ordenador al compartir desde `localhost`. Los móviles deben estar conectados a la misma Wi-Fi y el servidor debe seguir abierto. También puedes abrir la dirección de red que aparece en la terminal y entrar con el código de la sala. Si Windows pide permitir el acceso a Node.js, permítelo solo en redes privadas de confianza.
 
 Si el puerto 3000 está ocupado, comprueba si STOP ya está abierto en esa dirección. Si lo usa otra aplicación, puedes arrancar STOP en el puerto 3001 desde PowerShell con `$env:PORT = "3001"; npm start` y abrir [http://localhost:3001](http://localhost:3001).
 

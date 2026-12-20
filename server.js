@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { LETTERS, DEFAULT_CATEGORIES, SPIN_MS, startsWithLetter, scoreCategory } from './public/rules.js';
 
@@ -264,6 +266,23 @@ function getRoom(code) {
   return room;
 }
 
+async function localAddress() {
+  const addresses = Object.values(networkInterfaces()).flat()
+    .filter(address => address.family === 'IPv4' && !address.internal && !address.address.startsWith('169.254.'));
+  if (addresses.length < 2) return addresses[0]?.address ?? null;
+
+  return new Promise(resolve => {
+    const socket = createSocket('udp4');
+    function finish(address) {
+      socket.close();
+      resolve(addresses.find(entry => entry.address === address)?.address ?? null);
+    }
+    socket.once('error', () => finish(null));
+    // Let the OS choose the default interface without sending a packet.
+    socket.connect(9, '192.0.2.1', () => finish(socket.address().address));
+  });
+}
+
 export const server = createServer(async (request, response) => {
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Referrer-Policy', 'no-referrer');
@@ -277,6 +296,13 @@ export const server = createServer(async (request, response) => {
         'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
       });
       return response.end(request.method === 'HEAD' ? undefined : file.bytes);
+    }
+    if (request.method === 'GET' && route === '/api/local-address') {
+      const peer = request.socket.remoteAddress;
+      assert((peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1') &&
+        /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$/i.test(request.headers.host ?? ''),
+      'La dirección Wi-Fi solo se puede consultar desde el propio ordenador.', 403);
+      return json(response, 200, { address: await localAddress() });
     }
     if (request.method === 'GET' && route === '/api/events') {
       const room = getRoom(url.searchParams.get('code'));
@@ -356,5 +382,10 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     }
     process.exitCode = 1;
   });
-  server.listen(port, '0.0.0.0', () => console.log('Abre STOP en http://localhost:' + server.address().port));
+  server.listen(port, '0.0.0.0', async () => {
+    const activePort = server.address().port;
+    console.log('Abre STOP en http://localhost:' + activePort);
+    const address = await localAddress();
+    if (address) console.log(`Desde otro dispositivo en la misma red: http://${address}:${activePort}`);
+  });
 }

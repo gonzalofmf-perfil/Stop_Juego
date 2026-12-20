@@ -338,6 +338,18 @@ async function post(endpoint, data) {
   return body;
 }
 
+async function invitationUrl(code) {
+  const url = new URL(location.pathname, location.origin);
+  if (['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(url.hostname)) {
+    const response = await fetch('/api/local-address');
+    const address = response.ok ? (await response.json()).address : null;
+    if (!address) throw new Error('No se pudo encontrar la IP del ordenador. Abre STOP desde su IP de la Wi-Fi para compartir el enlace.');
+    url.hostname = address;
+  }
+  url.searchParams.set('sala', code);
+  return url.href;
+}
+
 function apply(updated) {
   if (!session || updated.code !== session.code || (game && updated.revision <= game.revision)) return;
   const previous = game;
@@ -507,13 +519,21 @@ document.addEventListener('click', async event => {
       render();
       break;
     case 'invite': {
-      const url = new URL(location.pathname, location.origin);
-      url.searchParams.set('sala', game.code);
+      const code = game.code;
+      control.disabled = true;
       try {
-        await navigator.clipboard.writeText(url);
-        notify('Enlace copiado.');
+        const url = await invitationUrl(code);
+        if (game?.code !== code) break;
+        try {
+          await navigator.clipboard.writeText(url);
+          notify('Enlace copiado.');
+        } catch {
+          window.prompt('Copia este enlace para invitar a la sala:', url);
+        }
       } catch {
-        window.prompt('Copia este enlace para invitar a la sala:', url);
+        notify('No se pudo crear el enlace. Abre STOP desde la IP del ordenador en la Wi-Fi y vuelve a compartirlo.');
+      } finally {
+        control.disabled = false;
       }
       break;
     }
