@@ -346,5 +346,15 @@ setInterval(() => {
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const port = Number(process.env.PORT ?? 3000);
-  server.listen(port, '0.0.0.0', () => console.log('STOP disponible en el puerto ' + server.address().port));
+  server.once('error', error => {
+    if (error.code === 'EADDRINUSE') {
+      console.error(`El puerto ${port} está ocupado. Si STOP ya está abierto, entra en http://localhost:${port}.`);
+      const alternative = port === 3001 ? 3002 : 3001;
+      console.error(`Para usar otro puerto en PowerShell, ejecuta $env:PORT = "${alternative}"; npm start`);
+    } else {
+      console.error('No se pudo iniciar STOP.', error.message);
+    }
+    process.exitCode = 1;
+  });
+  server.listen(port, '0.0.0.0', () => console.log('Abre STOP en http://localhost:' + server.address().port));
 }

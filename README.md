@@ -12,6 +12,8 @@ npm start
 
 Abre [http://localhost:3000](http://localhost:3000) en el ordenador. Para jugar en móviles conectados a la misma Wi-Fi, abre `http://IP_DEL_ORDENADOR:3000` en cada dispositivo. En Windows, `ipconfig` muestra la dirección IPv4 del ordenador. Crea la sala desde esa misma dirección si vas a copiar el enlace de invitación.
 
+Si el puerto 3000 está ocupado, comprueba si STOP ya está abierto en esa dirección. Si lo usa otra aplicación, puedes arrancar STOP en el puerto 3001 desde PowerShell con `$env:PORT = "3001"; npm start` y abrir [http://localhost:3001](http://localhost:3001).
+
 Para jugar desde redes distintas, ejecuta `npm start` en un servidor Node.js accesible por HTTPS y comparte su URL. La aplicación usa el puerto indicado en `PORT` o el 3000 si la variable no está definida. Si hay un proxy, debe admitir conexiones SSE sin almacenar en búfer `/api/events`. Mantén una única instancia para que todas las conexiones compartan las salas. Las partidas se guardan en memoria y se pierden al reiniciar el servidor.
 
 ## Cómo se juega
