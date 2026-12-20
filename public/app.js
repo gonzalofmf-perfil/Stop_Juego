@@ -66,7 +66,7 @@ function home() {
     <h2>¿Cómo quieres jugar?</h2>
     <div class="mode-grid">
       ${mode('solo', 'wheel', 'Solo ruleta', 'Gira el abecedario y saca letras sin repetir.', 'lime')}
-      ${mode('multi', 'people', 'Jugar desde el móvil', 'Crea una sala o únete con el código de tus amigos.', 'violet')}
+      ${mode('multi', 'people', 'Jugar en la web', 'Crea una sala o únete con el código de tus amigos.', 'violet')}
     </div>
   </section>
   <footer class="home-footer"><span><i></i> ABECEDARIO ESPAÑOL</span><span>27 LETRAS · DE LA A A LA Z</span></footer>`;
@@ -81,7 +81,7 @@ function mode(target, glyph, title, copy, color) {
 }
 
 function multi() {
-  return back('home') + heading('MULTIJUGADOR', 'Jugar desde el móvil', 'Cada persona juega desde su propio dispositivo.') +
+  return back('home') + heading('MULTIJUGADOR', 'Jugar en la web', 'Cada persona juega desde su propio dispositivo.') +
     '<div class="mode-grid">' + mode('create', 'plus', 'Crear una partida', 'Abre una sala y comparte su código.', 'lime') +
     mode('join', 'hash', 'Unirse a una partida', 'Entra con el código de seis cifras de tus amigos.', 'violet') + '</div>';
 }
