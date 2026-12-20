@@ -2,6 +2,8 @@
 
 STOP es un juego de palabras en español con dos modos. **Solo ruleta** sortea las 27 letras del abecedario en orden aleatorio sin repetirlas. **Jugar desde el móvil** sincroniza la ruleta, las respuestas, las votaciones y las clasificaciones entre quienes comparten sala.
 
+[Jugar a STOP desde el móvil](https://stop-juego.onrender.com)
+
 ## Publicar y jugar desde cualquier red
 
 [Publicar STOP en Render](https://render.com/deploy?repo=https://github.com/gonzalofmf-perfil/Stop_Juego)
