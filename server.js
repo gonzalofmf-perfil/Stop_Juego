@@ -8,6 +8,7 @@ import { LETTERS, DEFAULT_CATEGORIES, SPIN_MS, startsWithLetter, scoreCategory }
 
 const rooms = new Map();
 const IDLE_MS = 12 * 60 * 60 * 1000;
+const PRESENCE_MS = 35000;
 const MAX_PLAYERS = 24;
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -30,18 +31,30 @@ function assert(condition, message, status) {
   if (!condition) throw new GameError(message, status);
 }
 
-function addPlayer(room, name) {
+const membersOf = room => [...room.players, ...room.queued];
+const connected = (room, player) => player.claimUntil > Date.now() ||
+  (Date.now() - player.seenAt < PRESENCE_MS &&
+    [...room.streams.values()].some(member => member.id === player.id));
+
+function addPlayer(room, name, waiting = false) {
   const clean = typeof name === 'string' ? name.trim().replace(/\s+/gu, ' ') : '';
   assert(clean && clean.length <= 24, 'Escribe un nombre de hasta 24 caracteres.');
-  assert(room.players.length < MAX_PLAYERS, 'La sala está llena.');
-  assert(!room.players.some(player => player.name.toLocaleLowerCase('es') === clean.toLocaleLowerCase('es')),
+  const members = membersOf(room);
+  assert(members.length < MAX_PLAYERS, 'La sala está llena.');
+  assert(!members.some(player => player.name.toLocaleLowerCase('es') === clean.toLocaleLowerCase('es')),
     'Ese nombre ya está en la sala.');
-  const player = { id: randomUUID(), token: randomUUID(), name: clean, total: 0, points: 0 };
-  room.players.push(player);
+  const player = { id: randomUUID(), token: randomUUID(), name: clean, total: 0, points: 0, claimUntil: Date.now() + 5000 };
+  (waiting ? room.queued : room.players).push(player);
   return player;
 }
 
 function state(room, player) {
+  if (room.queued.includes(player)) {
+    return {
+      code: room.code, phase: 'queued', version: room.version, revision: room.revision,
+      me: player.id, host: room.host, round: room.round, roundCount: room.roundCount
+    };
+  }
   const players = room.players.map(({ id, name, total, points }) => ({ id, name, total, points }));
   const answers = room.answers?.get(player.id) ?? [];
   const review = room.phase === 'review' ? {
@@ -75,16 +88,30 @@ function publish(room) {
   }
 }
 
+function endMembership(room, player, message) {
+  for (const [response, member] of room.streams) {
+    if (member.id !== player.id) continue;
+    room.streams.delete(response);
+    if (!response.destroyed && message) {
+      response.write('event: removed\ndata: ' + JSON.stringify(message) + '\n\n');
+    }
+    response.end();
+  }
+}
+
 function phase(room, next) {
   room.phase = next;
   room.version++;
 }
 
 function nextRound(room) {
+  const previous = room.round ? room.players.findIndex(player => player.id === room.spinner) : -1;
+  room.players.push(...room.queued);
+  room.queued = [];
   room.round++;
   room.category = 0;
   room.letter = null;
-  room.spinner = room.players[(room.round - 1) % room.players.length].id;
+  room.spinner = room.players[(previous + 1) % room.players.length].id;
   room.spin = null;
   room.stoppedBy = null;
   room.result = null;
@@ -103,16 +130,27 @@ function action(room, player, body) {
   const { type, version } = body;
   assert(version === room.version, 'La partida ya ha avanzado.', 409);
 
+  if (room.queued.includes(player)) {
+    assert(type === 'leave', 'Podrás jugar a partir de la siguiente ronda.');
+    room.queued = room.queued.filter(member => member.id !== player.id);
+    endMembership(room, player);
+    return;
+  }
+
+  if (type === 'kick') {
+    assert(room.phase === 'lobby' && player.id === room.host, 'Solo el anfitrión puede quitar jugadores antes de empezar.');
+    const target = room.players.find(member => member.id === body.playerId && member.id !== player.id);
+    assert(target, 'Ese jugador ya no está en la sala.', 404);
+    room.players = room.players.filter(member => member.id !== target.id);
+    endMembership(room, target, 'El anfitrión te ha quitado de la sala.');
+    return;
+  }
+
   if (type === 'leave') {
     assert(room.phase === 'lobby' || room.phase === 'final', 'La partida sigue en curso.');
     room.players = room.players.filter(member => member.id !== player.id);
     room.returned?.delete(player.id);
-    for (const [response, member] of room.streams) {
-      if (member.id === player.id) {
-        room.streams.delete(response);
-        response.end();
-      }
-    }
+    endMembership(room, player);
     if (!room.players.length) rooms.delete(room.code);
     else {
       if (player.id === room.host) {
@@ -145,11 +183,8 @@ function action(room, player, body) {
     assert(Number.isInteger(body.roundCount) && body.roundCount >= 1 && body.roundCount <= LETTERS.length,
       'Elige entre 1 y 27 rondas.');
     if (room.phase === 'final') {
-      for (const [response, member] of room.streams) {
-        if (!room.returned.has(member.id)) {
-          room.streams.delete(response);
-          response.end();
-        }
+      for (const member of room.players) {
+        if (!room.returned.has(member.id)) endMembership(room, member, 'Ya ha empezado otra partida en esta sala.');
       }
       room.players = members;
     }
@@ -266,6 +301,22 @@ function getRoom(code) {
   return room;
 }
 
+function joinRoom(room, body) {
+  if (body.mode === 'returning') {
+    const player = membersOf(room).find(member => member.id === body.playerId);
+    assert(player, 'Ese jugador ya no está en la sala.', 404);
+    assert(!connected(room, player), 'Ese jugador sigue conectado. Cierra la pestaña anterior y vuelve a intentarlo.', 409);
+    endMembership(room, player, 'Has retomado la partida desde otra pestaña.');
+    player.claimUntil = Date.now() + 5000;
+    player.token = randomUUID();
+    return player;
+  }
+  if (room.phase === 'lobby') return addPlayer(room, body.name);
+  assert(body.mode === 'new', 'Indica si ya estabas jugando o si eres nuevo.', 409);
+  assert(room.round < room.roundCount, 'Ya se está jugando la última ronda. Podrás unirte en la próxima partida.', 409);
+  return addPlayer(room, body.name, true);
+}
+
 async function localAddress() {
   const addresses = Object.values(networkInterfaces()).flat()
     .filter(address => address.family === 'IPv4' && !address.internal && !address.address.startsWith('169.254.'));
@@ -304,24 +355,34 @@ export const server = createServer(async (request, response) => {
       'La dirección Wi-Fi solo se puede consultar desde el propio ordenador.', 403);
       return json(response, 200, { address: await localAddress() });
     }
+    if (request.method === 'GET' && route === '/api/room') {
+      const room = getRoom(url.searchParams.get('code'));
+      return json(response, 200, {
+        code: room.code, inProgress: room.phase !== 'lobby',
+        canJoinNext: room.round < room.roundCount,
+        players: membersOf(room).map(player => ({ id: player.id, name: player.name, connected: connected(room, player) }))
+      });
+    }
     if (request.method === 'GET' && route === '/api/events') {
       const room = getRoom(url.searchParams.get('code'));
-      const player = room.players.find(member => member.token === url.searchParams.get('token'));
+      const player = membersOf(room).find(member => member.token === url.searchParams.get('token'));
       assert(player, 'Tu sesión ya no pertenece a esta sala.', 403);
       response.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform',
         'X-Accel-Buffering': 'no'
       });
+      player.claimUntil = 0;
+      player.seenAt = Date.now();
       room.streams.set(response, player);
       sendState(response, room, player);
-      const heartbeat = setInterval(() => response.write(': ping\n\n'), 15000);
+      const heartbeat = setInterval(() => response.write(': ping\n\n'), 10000);
       response.on('close', () => {
         room.streams.delete(response);
         clearInterval(heartbeat);
       });
       return;
     }
-    if (request.method === 'POST' && ['/api/create', '/api/join', '/api/action'].includes(route)) {
+    if (request.method === 'POST' && ['/api/create', '/api/join', '/api/action', '/api/presence'].includes(route)) {
       assert(request.headers['content-type']?.split(';')[0] === 'application/json', 'Se requiere JSON.', 415);
       const body = await readJson(request);
       if (route === '/api/create' || route === '/api/join') {
@@ -332,13 +393,12 @@ export const server = createServer(async (request, response) => {
           do { code = String(randomInt(100000, 1000000)); } while (rooms.has(code));
           room = {
             code, phase: 'lobby', version: 0, revision: 0, players: [], streams: new Map(),
-            round: 0, roundCount: 5, categories: DEFAULT_CATEGORIES, letters: [...LETTERS]
+            queued: [], round: 0, roundCount: 5, categories: DEFAULT_CATEGORIES, letters: [...LETTERS]
           };
         } else {
           room = getRoom(body.code);
-          assert(room.phase === 'lobby', 'La partida ya está en curso. Espera a que termine.');
         }
-        const player = addPlayer(room, body.name);
+        const player = route === '/api/create' ? addPlayer(room, body.name) : joinRoom(room, body);
         if (route === '/api/create') {
           room.host = player.id;
           rooms.set(room.code, room);
@@ -347,8 +407,10 @@ export const server = createServer(async (request, response) => {
         return json(response, 201, { code: room.code, token: player.token, state: state(room, player) });
       }
       const room = getRoom(body.code);
-      const player = room.players.find(member => member.token === body.token);
+      const player = membersOf(room).find(member => member.token === body.token);
       assert(player, 'Tu sesión ya no pertenece a esta sala.', 403);
+      player.seenAt = Date.now();
+      if (route === '/api/presence') return json(response, 200, {});
       action(room, player, body);
       if (body.type !== 'save') publish(room);
       else room.updated = Date.now();

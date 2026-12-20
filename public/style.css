@@ -13,10 +13,10 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 75% -35%, #37254b, transparent 62%); }
-button, input, textarea { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
-button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
 button svg { width: 21px; height: 21px; flex: none; }
 h1, h2, p { margin: 0; }
 .frame { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
@@ -71,7 +71,7 @@ h1, h2, p { margin: 0; }
 .form-panel h2 { margin-bottom: 6px; }
 .form-panel label { font-weight: 720; }
 .form-panel label small { color: var(--muted); margin-left: 8px; font-weight: 500; }
-input:not([type="checkbox"]), textarea { width: 100%; padding: 12px 13px; border: 1px solid #4d435e; border-radius: 11px; background: #14111d; color: var(--text); font-size: 16px; min-width: 0; }
+input:not([type="checkbox"]), select, textarea { width: 100%; padding: 12px 13px; border: 1px solid #4d435e; border-radius: 11px; background: #14111d; color: var(--text); font-size: 16px; min-width: 0; }
 input::placeholder { color: #a399b4; }
 textarea { resize: vertical; }
 #code { font-variant-numeric: tabular-nums; letter-spacing: .23em; }
@@ -102,6 +102,7 @@ textarea { resize: vertical; }
 .players, .review-list, .ranking { list-style: none; padding: 0; margin: 0; display: grid; gap: 7px; }
 .players li { display: flex; align-items: center; gap: 10px; padding: 9px; border-radius: 10px; background: #252032; overflow-wrap: anywhere; }
 .players small { color: var(--muted); margin-left: auto; }
+.remove-player { min-height: 36px; padding: 6px 10px; font-size: 13px; flex: none; }
 .avatar { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; background: #47345f; color: #eddaff; font-weight: 800; }
 .answers-panel { overflow-x: auto; }
 .answer-table { width: 100%; border-collapse: separate; border-spacing: 8px; margin: -4px; }

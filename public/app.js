@@ -8,6 +8,7 @@ let screen = inviteCode ? 'join' : 'home';
 let game = null;
 let session;
 let events;
+let presenceTimer;
 let toastTimer;
 let animation;
 let letters = [...LETTERS];
@@ -20,6 +21,8 @@ let acting = false;
 let selected = new Set();
 let lobbySettings = null;
 let disconnected = false;
+let joiningRoom = null;
+let joinMode = '';
 
 const icons = {
   wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7m0 4v7M3 12h7m4 0h7M5.6 5.6l5 5m2.8 2.8 5 5m0-12.8-5 5m-2.8 2.8-5 5"/>',
@@ -83,14 +86,48 @@ function multi() {
     mode('join', 'hash', 'Unirse a una partida', 'Entra con el código de seis cifras de tus amigos.', 'violet') + '</div>';
 }
 
-function entry(joining) {
-  return back('multi') + heading('MULTIJUGADOR', joining ? 'Unirse a una partida' : 'Crear una partida') +
-    `<form id="entry" class="panel form-panel">
-      ${joining ? '<label for="code">Código de la sala</label><input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" value="' + inviteCode + '" required>' : ''}
-      <label for="name">Tu nombre</label>
-      <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Escribe tu nombre" required>
-      <button class="button primary" type="submit">${joining ? 'Entrar en la sala' : 'Crear sala'} ${icon('arrow')}</button>
-    </form>`;
+function nameForm(id, label) {
+  return `<form id="${id}" class="panel form-panel">
+    <label for="name">Tu nombre</label>
+    <input id="name" name="name" maxlength="24" autocomplete="nickname" placeholder="Escribe tu nombre" required>
+    <button class="button primary" type="submit">${label} ${icon('arrow')}</button>
+  </form>`;
+}
+
+function joining() {
+  if (!joiningRoom) {
+    return back('multi') + heading('MULTIJUGADOR', 'Unirse a una partida') +
+      `<form id="find-room" class="panel form-panel">
+        <label for="code">Código de la sala</label>
+        <input id="code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" value="${inviteCode}" required>
+        <button class="button primary" type="submit">Continuar ${icon('arrow')}</button>
+      </form>`;
+  }
+  const label = 'SALA ' + joiningRoom.code;
+  if (!joiningRoom.inProgress) return back('join') + heading(label, 'Unirse a una partida') + nameForm('join-name', 'Entrar en la sala');
+  if (joinMode === 'returning') {
+    const available = joiningRoom.players.some(player => !player.connected);
+    return back('join-options') + heading(label, 'Retomar mi partida',
+      'Selecciona el nombre con el que estabas jugando. Si sigue conectado, cierra la pestaña anterior y actualiza la lista.') +
+      `<form id="rejoin" class="panel form-panel">
+        <label for="player">Tu nombre en esta partida</label>
+        <select id="player" name="playerId" required>
+          <option value="">Elige tu nombre</option>
+          ${joiningRoom.players.map(player => '<option value="' + escape(player.id) + '"' +
+            (player.connected ? ' disabled' : '') + '>' + escape(player.name) + (player.connected ? ' · conectado' : '') + '</option>').join('')}
+        </select>
+        <button class="button primary" type="submit" ${available ? '' : 'disabled'}>Retomar partida ${icon('arrow')}</button>
+        <button class="button secondary" type="button" data-action="refresh-players">Actualizar jugadores</button>
+      </form>`;
+  }
+  if (joinMode === 'new') {
+    return back('join-options') + heading(label, 'Soy nuevo', joiningRoom.canJoinNext
+      ? 'Podrás jugar a partir de la siguiente ronda.' : 'Esta es la última ronda. Podrás unirte en la próxima partida.') +
+      (joiningRoom.canJoinNext ? nameForm('join-name', 'Entrar en la sala') : '');
+  }
+  return back('join') + heading(label, '¿Ya estabas jugando?', 'La partida ya ha empezado.') +
+    '<div class="mode-grid">' + mode('join-returning', 'people', 'Ya estaba jugando', 'Recupera tu lugar con el nombre que usaste.', 'lime') +
+    mode('join-new', 'plus', 'Soy nuevo', 'Entra con tu nombre y espera a la siguiente ronda.', 'violet') + '</div>';
 }
 
 function wheel(solo) {
@@ -129,7 +166,10 @@ function lobby() {
         <h2 class="players-title">Jugadores <span>${members.length}</span></h2>
         <ul class="players">${members.map(player => '<li><span class="avatar">' + escape([...player.name][0].toLocaleUpperCase('es')) +
           '</span><strong>' + escape(player.name) + '</strong><small>' +
-          (player.id === game.host ? 'Anfitrión' : player.id === game.me ? 'Tú' : '') + '</small></li>').join('')}</ul>
+          (player.id === game.host ? 'Anfitrión' : player.id === game.me ? 'Tú' : '') + '</small>' +
+          (host() && game.phase === 'lobby' && player.id !== game.me ?
+            '<button type="button" class="button secondary remove-player" data-kick="' + player.id +
+              '" aria-label="Quitar a ' + escape(player.name) + ' de la sala">Quitar</button>' : '') + '</li>').join('')}</ul>
         ${waitingForReturn ? '<p class="waiting">Esperando a que los demás vuelvan de la clasificación.</p>' : ''}
       </div>
       ${host() ? `<form id="settings" class="panel form-panel">
@@ -211,6 +251,9 @@ function scores() {
 
 function gameView() {
   switch (game.phase) {
+    case 'queued': return heading('SALA ' + game.code, 'Esperando a la siguiente ronda',
+      'Ya estás en la sala. Empezarás a jugar en la ronda ' + (game.round + 1) + ' de ' + game.roundCount + '.') +
+      button('Salir de la sala', 'leave', 'secondary');
     case 'lobby': return lobby();
     case 'wheel':
     case 'spinning': return wheel(false);
@@ -224,7 +267,8 @@ function gameView() {
 
 function render() {
   cancelAnimationFrame(animation);
-  const views = { home, multi, create: () => entry(false), join: () => entry(true), solo: () => wheel(true) };
+  const views = { home, multi, create: () => back('multi') + heading('MULTIJUGADOR', 'Crear una partida') +
+    nameForm('create-entry', 'Crear sala'), join: joining, solo: () => wheel(true) };
   const connection = game ? '<div class="connection"><span>Sala ' + game.code +
     '</span><span id="connection-status">' + (disconnected ? 'Reconectando…' : 'En directo') + '</span></div>' : '';
   app.innerHTML = connection + (game ? gameView() : views[screen]());
@@ -338,6 +382,20 @@ async function post(endpoint, data) {
   return body;
 }
 
+async function findRoom(code) {
+  const response = await fetch('/api/room?' + new URLSearchParams({ code }));
+  const room = await response.json();
+  if (!response.ok) throw new Error(room.error);
+  return room;
+}
+
+function enter(payload) {
+  session = { code: payload.code, token: payload.token };
+  sessionStorage.setItem('stop-session', JSON.stringify(session));
+  apply(payload.state);
+  connect();
+}
+
 async function invitationUrl(code) {
   const url = new URL(location.pathname, location.origin);
   if (['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(url.hostname)) {
@@ -363,7 +421,6 @@ function apply(updated) {
   }
   if (game.phase === 'answer' && previous?.version === game.version) return;
   if (game.phase === 'spinning' && previous?.version === game.version) return;
-  if (game.phase === 'lobby' && previous?.phase === 'lobby' && previous.players.length === game.players.length) return;
   const focus = document.activeElement?.id;
   const positions = focus === 'categories' ?
     [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
@@ -377,14 +434,21 @@ function apply(updated) {
 
 function connect() {
   events?.close();
+  clearInterval(presenceTimer);
   const stream = new EventSource('/api/events?' + new URLSearchParams(session));
   events = stream;
+  presenceTimer = setInterval(pingPresence, 10000);
   stream.onmessage = ({ data }) => {
     disconnected = false;
     apply(JSON.parse(data));
     const status = document.querySelector('#connection-status');
     if (status) status.textContent = 'En directo';
   };
+  stream.addEventListener('removed', ({ data }) => {
+    if (events !== stream) return;
+    leave('home');
+    notify(JSON.parse(data));
+  });
   stream.onerror = () => {
     disconnected = true;
     const status = document.querySelector('#connection-status');
@@ -396,13 +460,26 @@ function connect() {
   };
 }
 
+function pingPresence() {
+  if (events?.readyState === EventSource.OPEN) {
+    void post('presence', session).catch(() => {});
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pingPresence();
+});
+
 function leave(target) {
   events?.close();
+  clearInterval(presenceTimer);
   events = null;
   game = null;
   session = null;
   pending = null;
   lobbySettings = null;
+  joiningRoom = null;
+  joinMode = '';
   disconnected = false;
   sessionStorage.removeItem('stop-session');
   screen = target;
@@ -474,17 +551,34 @@ app.addEventListener('submit', async event => {
       roundCount: Number(fields.get('rounds')),
       categories: String(fields.get('categories')).split(/\r?\n/).map(line => line.trim()).filter(Boolean)
     });
-  } else if (form.id === 'entry') {
-    const submit = form.querySelector('button');
+  } else if (['create-entry', 'find-room', 'join-name', 'rejoin'].includes(form.id)) {
+    const submit = form.querySelector('[type=submit]');
     submit.disabled = true;
     try {
-      const payload = await post(screen, Object.fromEntries(fields));
-      session = { code: payload.code, token: payload.token };
-      sessionStorage.setItem('stop-session', JSON.stringify(session));
-      apply(payload.state);
-      connect();
+      if (form.id === 'find-room') {
+        const room = await findRoom(fields.get('code'));
+        if (!form.isConnected) return;
+        joiningRoom = room;
+        joinMode = '';
+        render();
+      } else {
+        const data = Object.fromEntries(fields);
+        const payload = form.id === 'create-entry' ? await post('create', data)
+          : await post('join', { ...data, code: joiningRoom.code, mode: joinMode });
+        enter(payload);
+      }
     } catch (error) {
       notify(error.message);
+      if (error.status === 409 && joiningRoom && form.isConnected) {
+        const wasInProgress = joiningRoom.inProgress;
+        try {
+          joiningRoom = await findRoom(joiningRoom.code);
+          if (!wasInProgress || !joiningRoom.inProgress) joinMode = '';
+          if (form.isConnected) render();
+        } catch {
+          // Keep the original error visible if the refresh fails.
+        }
+      }
     } finally {
       submit.disabled = false;
     }
@@ -494,16 +588,31 @@ app.addEventListener('submit', async event => {
 document.addEventListener('click', async event => {
   const control = event.target.closest('button');
   if (!control) return;
+  if (control.dataset.kick) {
+    const name = nameOf(control.dataset.kick);
+    if (confirm('¿Quitar a ' + name + ' de la sala?')) {
+      await sendAction('kick', { playerId: control.dataset.kick });
+    }
+    return;
+  }
   if (control.dataset.go) {
     if (game || session) {
-      if (game?.phase === 'lobby' || game?.phase === 'final') {
+      if (['lobby', 'final', 'queued'].includes(game?.phase)) {
         await sendAction('leave');
         return;
       }
       notify('Podrás volver al inicio cuando termine la partida.');
       return;
     }
-    screen = control.dataset.go;
+    const target = control.dataset.go;
+    if (['join-options', 'join-returning', 'join-new'].includes(target)) {
+      joinMode = target === 'join-options' ? '' : target.slice(5);
+      screen = 'join';
+    } else {
+      joiningRoom = null;
+      joinMode = '';
+      screen = target;
+    }
     render();
     return;
   }
@@ -537,9 +646,23 @@ document.addEventListener('click', async event => {
       }
       break;
     }
+    case 'refresh-players':
+      control.disabled = true;
+      try {
+        const room = await findRoom(joiningRoom.code);
+        if (!control.isConnected) break;
+        joiningRoom = room;
+        render();
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        control.disabled = false;
+      }
+      break;
     case 'spin':
     case 'next':
     case 'return':
+    case 'leave':
       await sendAction(control.dataset.action);
       break;
     case 'stop':
