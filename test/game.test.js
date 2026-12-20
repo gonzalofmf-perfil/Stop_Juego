@@ -32,14 +32,7 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
   assert.equal(isPhone('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), true);
   assert.equal(isPhone('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), false);
   assert.equal((await fetch(origin + '/health')).status, 200);
-  const manifest = await fetch(origin + '/manifest.webmanifest').then(response => response.json());
-  assert.equal(manifest.display, 'standalone');
-  for (const { src, sizes } of manifest.icons) {
-    const icon = await fetch(origin + src);
-    assert.equal(icon.headers.get('content-type'), 'image/png');
-    const png = Buffer.from(await icon.arrayBuffer());
-    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
-  }
+  assert.equal((await fetch(origin + '/manifest.webmanifest')).status, 404);
   const desktop = await fetch(origin + '/api/create', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Ada' })
   });
@@ -80,7 +73,9 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
 
   const mainPage = await fetch(origin);
   assert.equal(mainPage.status, 200);
-  assert.match(await mainPage.text(), /El juego de las palabras/);
+  const html = await mainPage.text();
+  assert.match(html, /El juego de las palabras/);
+  assert.doesNotMatch(html, /rel="manifest"|id="install-app"/);
   const ada = await post('create', { name: 'Ada' }, 201);
   assert.match(ada.code, /^\d{6}$/);
   const adaEvents = await subscribe(ada);

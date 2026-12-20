@@ -12,12 +12,16 @@ El repositorio incluye un servicio gratuito de Node.js listo para publicar. Inic
 
 El servicio gratuito puede tardar en responder tras un periodo sin uso. Las salas se guardan en memoria, así que un reinicio o despliegue termina las partidas que estén en curso. Usa una única instancia para que todas las conexiones compartan las salas.
 
-## Instalar en el móvil
+## Jugar desde el navegador del móvil
 
-- **Android:** abre la URL HTTPS en Chrome y pulsa **Instalar**. También puedes abrir el menú ⋮ y elegir **Instalar aplicación** o **Añadir a pantalla de inicio**.
-- **iPhone:** abre la URL en Safari y pulsa **Compartir → Añadir a pantalla de inicio**.
+Abre el enlace de STOP desde Chrome en Android o Safari en iPhone. Puedes crear una partida o entrar con el enlace o el código de la sala directamente en el navegador. Desde un ordenador se muestra un aviso para abrir el enlace en un teléfono.
 
-El acceso directo conserva el icono de STOP y abre el juego desde la pantalla de inicio. Desde un ordenador se muestra un aviso para abrir el enlace en un teléfono. Para entrar en una sala necesitas conexión a internet.
+## Base de palabras
+
+- [Lista de palabras en JSON](data/palabras.json), organizada por categorías y ordenada alfabéticamente en español dentro de cada una.
+- [Base de datos SQLite](data/palabras.sqlite), con categoría, inicial y posición alfabética para cada palabra. Por ejemplo, para consultar los lugares con Ñ, usa `SELECT palabra FROM palabras WHERE categoria = 'Lugares' AND inicial = 'Ñ' ORDER BY orden;`.
+
+El diccionario es de consulta. Si editas el JSON, ejecuta `npm run diccionario` con Node.js 22.13 o superior para regenerar la base de datos. El comando comprueba el orden y los duplicados.
 
 ## Ejecutar en local
 
