@@ -2,7 +2,10 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { server } from '../server.js';
+import { isPhone } from '../public/device.js';
 import { LETTERS, scoreCategory, startsWithLetter } from '../public/rules.js';
+
+const phone = { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36' };
 
 test('el abecedario y la puntuación distinguen la Ñ y agrupan plurales', () => {
   assert.equal(LETTERS.length, 27);
@@ -25,10 +28,26 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
+  assert.equal(isPhone(phone['User-Agent']), true);
+  assert.equal(isPhone('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), true);
+  assert.equal(isPhone('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), false);
+  assert.equal((await fetch(origin + '/health')).status, 200);
+  const manifest = await fetch(origin + '/manifest.webmanifest').then(response => response.json());
+  assert.equal(manifest.display, 'standalone');
+  for (const { src, sizes } of manifest.icons) {
+    const icon = await fetch(origin + src);
+    assert.equal(icon.headers.get('content-type'), 'image/png');
+    const png = Buffer.from(await icon.arrayBuffer());
+    assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
+  }
+  const desktop = await fetch(origin + '/api/create', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Ada' })
+  });
+  assert.equal(desktop.status, 403);
 
   async function post(route, data, status = 200) {
     const response = await fetch(origin + '/api/' + route, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+      method: 'POST', headers: { ...phone, 'Content-Type': 'application/json' }, body: JSON.stringify(data)
     });
     const body = await response.json();
     assert.equal(response.status, status, JSON.stringify(body));
@@ -37,7 +56,7 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
 
   async function subscribe({ code, token }, signal = streams.signal) {
     const response = await fetch(origin + '/api/events?' + new URLSearchParams({ code, token }),
-      { signal: AbortSignal.any([signal, streams.signal]) });
+      { headers: phone, signal: AbortSignal.any([signal, streams.signal]) });
     assert.equal(response.status, 200);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '';
@@ -71,7 +90,7 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
   const lostConnection = new AbortController();
   let teoEvents = await subscribe(teo, lostConnection.signal);
   const lobby = await adaEvents(state => state.players.length === 4);
-  const inspect = () => fetch(origin + '/api/room?' + new URLSearchParams({ code: ada.code })).then(response => response.json());
+  const inspect = () => fetch(origin + '/api/room?' + new URLSearchParams({ code: ada.code }), { headers: phone }).then(response => response.json());
 
   async function act(player, state, type, extra = {}, status = 200) {
     const result = await post('action', {
@@ -84,7 +103,7 @@ test('la sala sincroniza expulsiones, reconexiones, incorporaciones, dos rondas 
   await act(teo, lobby, 'kick', { playerId: eli.state.me }, 400);
   let state = await act(ada, lobby, 'kick', { playerId: eli.state.me });
   assert.equal(state.players.length, 3);
-  assert.equal((await fetch(origin + '/api/events?' + new URLSearchParams({ code: eli.code, token: eli.token }))).status, 403);
+  assert.equal((await fetch(origin + '/api/events?' + new URLSearchParams({ code: eli.code, token: eli.token }), { headers: phone })).status, 403);
   state = await act(ada, state, 'start', { roundCount: 2, categories: ['Animal', 'Cosa'] });
   await act(ada, state, 'kick', { playerId: ana.state.me }, 400);
   await post('join', { code: ada.code, name: 'Luz' }, 409);

@@ -2,7 +2,22 @@
 
 STOP es un juego de palabras en español con dos modos. **Solo ruleta** sortea las 27 letras del abecedario en orden aleatorio sin repetirlas. **Jugar desde el móvil** sincroniza la ruleta, las respuestas, las votaciones y las clasificaciones entre quienes comparten sala.
 
-## Ejecutar
+## Publicar y jugar desde cualquier red
+
+[Publicar STOP en Render](https://render.com/deploy?repo=https://github.com/gonzalofmf-perfil/Stop_Juego)
+
+El repositorio incluye un servicio gratuito de Node.js listo para publicar. Inicia sesión en Render, crea el servicio a partir de este repositorio y comparte la URL HTTPS que aparezca cuando termine el despliegue. Los jugadores pueden conectarse por Wi-Fi o datos móviles desde redes distintas. GitHub guarda el código y Render ejecuta el servidor de las salas. Para actualizar un servicio creado con el botón anterior, usa **Manual Deploy** en Render.
+
+El servicio gratuito puede tardar en responder tras un periodo sin uso. Las salas se guardan en memoria, así que un reinicio o despliegue termina las partidas que estén en curso. Usa una única instancia para que todas las conexiones compartan las salas.
+
+## Instalar en el móvil
+
+- **Android:** abre la URL HTTPS en Chrome y pulsa **Instalar**. También puedes abrir el menú ⋮ y elegir **Instalar aplicación** o **Añadir a pantalla de inicio**.
+- **iPhone:** abre la URL en Safari y pulsa **Compartir → Añadir a pantalla de inicio**.
+
+El acceso directo conserva el icono de STOP y abre el juego desde la pantalla de inicio. Desde un ordenador se muestra un aviso para abrir el enlace en un teléfono. Para entrar en una sala necesitas conexión a internet.
+
+## Ejecutar en local
 
 Con Node.js 22 o superior, abre una terminal en esta carpeta y ejecuta:
 
@@ -10,11 +25,11 @@ Con Node.js 22 o superior, abre una terminal en esta carpeta y ejecuta:
 npm start
 ```
 
-Abre [http://localhost:3000](http://localhost:3000) en el ordenador. El botón **Copiar enlace** usa la IPv4 de la red del ordenador al compartir desde `localhost`. Los móviles deben estar conectados a la misma Wi-Fi y el servidor debe seguir abierto. También puedes abrir la dirección de red que aparece en la terminal y entrar con el código de la sala. Si Windows pide permitir el acceso a Node.js, permítelo solo en redes privadas de confianza.
+Desde un móvil conectado a la misma Wi-Fi, abre la dirección de red que aparece en la terminal. Si Windows pide permitir el acceso a Node.js, permítelo solo en redes privadas de confianza.
 
 Si el puerto 3000 está ocupado, comprueba si STOP ya está abierto en esa dirección. Si lo usa otra aplicación, puedes arrancar STOP en el puerto 3001 desde PowerShell con `$env:PORT = "3001"; npm start` y abrir [http://localhost:3001](http://localhost:3001).
 
-Para jugar desde redes distintas, ejecuta `npm start` en un servidor Node.js accesible por HTTPS y comparte su URL. La aplicación usa el puerto indicado en `PORT` o el 3000 si la variable no está definida. Si hay un proxy, debe admitir conexiones SSE sin almacenar en búfer `/api/events`. Mantén una única instancia para que todas las conexiones compartan las salas. Las partidas se guardan en memoria y se pierden al reiniciar el servidor.
+La aplicación usa el puerto indicado en `PORT` o el 3000 si la variable no está definida. Si usas otro alojamiento con proxy, debe admitir conexiones SSE sin almacenar en búfer `/api/events`.
 
 ## Cómo se juega
 

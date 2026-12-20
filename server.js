@@ -4,6 +4,7 @@ import { createSocket } from 'node:dgram';
 import { readFile } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
+import { isPhone } from './public/device.js';
 import { LETTERS, DEFAULT_CATEGORIES, SPIN_MS, startsWithLetter, scoreCategory } from './public/rules.js';
 
 const rooms = new Map();
@@ -13,8 +14,15 @@ const MAX_PLAYERS = 24;
 const assets = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/start.js': ['start.js', 'text/javascript; charset=utf-8'],
+  '/device.js': ['device.js', 'text/javascript; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-  '/rules.js': ['rules.js', 'text/javascript; charset=utf-8']
+  '/rules.js': ['rules.js', 'text/javascript; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png']
 };
 const staticFiles = new Map(await Promise.all(Object.entries(assets).map(async ([route, [file, type]]) =>
   [route, { type, bytes: await readFile(new URL('./public/' + file, import.meta.url)) }]
@@ -340,6 +348,7 @@ export const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     const route = url.pathname;
+    if (request.method === 'GET' && route === '/health') return json(response, 200, { ok: true });
     const file = staticFiles.get(route);
     if ((request.method === 'GET' || request.method === 'HEAD') && file) {
       response.writeHead(200, {
@@ -354,6 +363,9 @@ export const server = createServer(async (request, response) => {
         /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$/i.test(request.headers.host ?? ''),
       'La dirección Wi-Fi solo se puede consultar desde el propio ordenador.', 403);
       return json(response, 200, { address: await localAddress() });
+    }
+    if (route.startsWith('/api/')) {
+      assert(isPhone(request.headers['user-agent']), 'Abre STOP desde tu móvil para jugar.', 403);
     }
     if (request.method === 'GET' && route === '/api/room') {
       const room = getRoom(url.searchParams.get('code'));

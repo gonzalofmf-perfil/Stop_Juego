@@ -81,6 +81,13 @@ textarea { resize: vertical; }
 .secondary { background: #282233; border-color: #514560; color: var(--text); }
 .secondary:hover:enabled { border-color: var(--violet); }
 .button:disabled { background: #302b3d; color: #b1a9bd; }
+.button[hidden] { display: none; }
+.install-button { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.device-notice { margin-top: 20px; max-width: 550px; }
+.device-notice p, #install-help p { color: var(--muted); line-height: 1.5; margin-top: 12px; }
+#install-help { max-width: min(390px, calc(100% - 32px)); color: var(--text); }
+#install-help::backdrop { background: #08060bcb; }
+#install-help form { margin-top: 18px; }
 .form-panel .button { margin-top: 4px; }
 .wheel-panel { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: 24px; }
 .wheel-wrap { width: min(100%, 440px); position: relative; justify-self: center; }

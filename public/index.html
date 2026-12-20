@@ -6,14 +6,23 @@
   <meta name="theme-color" content="#111019">
   <title>STOP! · El juego de las palabras</title>
   <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" href="/icon-192.png" type="image/png">
+  <script type="module" src="/start.js"></script>
 </head>
 <body>
   <header class="site-header frame">
     <button class="brand" type="button" data-go="home" aria-label="STOP, inicio"><span class="brand-mark">S.</span> STOP<span class="brand-dot">!</span></button>
-    <div class="header-detail">EL JUEGO DE LAS PALABRAS</div>
+    <button id="install-app" type="button" class="button secondary install-button" hidden>Instalar</button>
   </header>
   <main id="app" class="frame"></main>
+  <dialog id="install-help" class="panel" aria-labelledby="install-title">
+    <h2 id="install-title">Instalar STOP</h2>
+    <p></p>
+    <form method="dialog"><button class="button secondary">Cerrar</button></form>
+  </dialog>
+  <noscript>Activa JavaScript en tu navegador para jugar a STOP.</noscript>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>
